@@ -13,6 +13,8 @@ services:
       WECHAT_CONFIG: /app/config/config.yaml
     volumes:
       - ../config/config.yaml:/app/config/config.yaml:ro
+      # 代码挂载：git pull 后 docker compose restart 即可生效，无需重建镜像
+      - ../app:/app/app:ro
       - /home/chris/data/wechat-auto:/data
     # 单实例运行：access_token 会被后获取的实例踢掉，禁止扩容
     deploy:

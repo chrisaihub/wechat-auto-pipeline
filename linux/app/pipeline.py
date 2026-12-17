@@ -166,12 +166,22 @@ class Pipeline:
         slug = hashlib.sha256(article.title.encode()).hexdigest()[:10]
         cover = self.images.make_cover(
             article.title, str(self.config.get("writer.account_name", "野径自修")), slug)
-        rendered = self.renderer.render(body, [])
+
+        # 与正式流程一致地生成正文解释图（仅本地文件，不上传、不发布）
+        inline_limit = int(self.config.get("image.inline_count", 2))
+        plans = self.images.plan_inline_blocks(body, article.title, inline_limit)
+        inline_paths = self.images.make_inline(article.title, plans, slug)
+        figures = [{"src": p.resolve().as_uri(), "caption": f"图 {i}"}
+                   for i, p in enumerate(inline_paths, start=1)]
+
+        rendered = self.renderer.render(body, figures)
         return {
             "title": article.title,
             "digest": article.digest,
             "markdown": article.markdown,
             "html": rendered.html,
             "cover": str(cover),
+            "inline_images": [str(p) for p in inline_paths],
+            "plain_length": rendered.plain_length,
             "provider": article.provider,
         }

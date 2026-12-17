@@ -23,9 +23,7 @@ from .log import get, setup
 log = get("main")
 
 
-def _today_remaining(plan, store):
-    now = int(time.time())
-    return [p for p in plan if p.ts >= now - 1800]
+
 
 
 def cmd_probe(config) -> int:
@@ -82,50 +80,81 @@ def cmd_once(config, dry: bool = False) -> int:
     return 0 if res.get("draft_media_id") else 1
 
 
+def _window_ts(config, day) -> tuple[int, int]:
+    """返回当天执行窗口的起止时间戳。"""
+    sh, sm = (int(x) for x in str(config.get("schedule.window_start", "08:00")).split(":"))
+    eh, em = (int(x) for x in str(config.get("schedule.window_end", "23:00")).split(":"))
+    base = datetime.combine(day, datetime.min.time())
+    return (int(base.replace(hour=sh, minute=sm).timestamp()),
+            int(base.replace(hour=eh, minute=em).timestamp()))
+
+
+def _execute(pipe, point) -> None:
+    run_id = datetime.fromtimestamp(point.ts).strftime("%Y%m%d-%H%M") + "-" + uuid.uuid4().hex[:6]
+    log.info("触发执行 run=%s（计划点 %s）", run_id,
+             datetime.fromtimestamp(point.ts).strftime("%m-%d %H:%M:%S"))
+    try:
+        pipe.run_once(run_id, point.ts)
+    except Exception as exc:  # noqa: BLE001
+        log.error("执行异常: %s", exc)
+
+
 def cmd_serve(config) -> int:
     from .pipeline import Pipeline
 
     pipe = Pipeline(config)
     catch_up = bool(config.get("schedule.catch_up", True))
-    log.info("常驻调度启动，时区 %s", config.timezone)
+    need_per_day = int(config.get("schedule.runs_per_day_min", 1))
 
     day = datetime.now().date()
-    plan = scheduler.build_daily_plan(config)
-    queue = plan if catch_up else _today_remaining(plan, pipe.store)
+    queue = list(scheduler.build_daily_plan(config))
+    log.info("常驻调度启动，时区 %s，今日 %d 个计划点", config.timezone, len(queue))
+    for p in queue:
+        log.info("计划点 %s", datetime.fromtimestamp(p.ts).strftime("%H:%M:%S"))
 
     while True:
         now = datetime.now()
         if now.date() != day:
             day = now.date()
-            plan = scheduler.build_daily_plan(config)
-            queue = list(plan)
-            pipe.store.mark_seen([])  # noop，保持连接
+            queue = list(scheduler.build_daily_plan(config))
+            log.info("新的一天 %s，重新生成 %d 个计划点", day, len(queue))
+            for p in queue:
+                log.info("计划点 %s", datetime.fromtimestamp(p.ts).strftime("%H:%M:%S"))
 
-        pending = [p for p in queue if p.ts > int(time.time())]
+        now_ts = int(time.time())
+        pending = sorted([p for p in queue if p.ts > now_ts], key=lambda p: p.ts)
+        overdue = [p for p in queue if p.ts <= now_ts]
+        start_ts, end_ts = _window_ts(config, day)
+
+        # 补跑：窗口内、错过计划点、且今日成功次数未达标
+        if not pending and overdue and catch_up and now_ts < end_ts:
+            done = pipe.store.runs_between(start_ts, end_ts, status="ok")
+            target = next((p for p in sorted(overdue, key=lambda p: p.ts, reverse=True)
+                           if not pipe.store.planned_at_taken(p.ts)), None)
+            if done < need_per_day and target is not None:
+                log.info("窗口内存在错过计划点，立即补跑（今日已成功 %d/%d）", done, need_per_day)
+                _execute(pipe, target)
+                queue = [p for p in queue if p is not target]
+                time.sleep(30)
+                continue
+
         if not pending:
             # 今日已无待执行点，睡到明天窗口起点
-            tomorrow = datetime.combine(day + timedelta(days=1), datetime.min.time())
-            start_h = int(str(config.get("schedule.window_start", "08:00")).split(":")[0])
-            wake = tomorrow.replace(hour=start_h)
+            wake = datetime.fromtimestamp(start_ts) + timedelta(days=1)
             sleep_s = max(60, int((wake - datetime.now()).total_seconds()))
             log.info("今日任务已全部排完，休眠 %d 分钟", sleep_s // 60)
             time.sleep(min(sleep_s, 1800))
             continue
 
-        nxt = min(pending, key=lambda p: p.ts)
-        wait = nxt.ts - int(time.time())
+        nxt = pending[0]
+        wait = nxt.ts - now_ts
         if wait > 0:
             log.info("下一次执行 %s（等待 %d 分钟）",
                      datetime.fromtimestamp(nxt.ts).strftime("%H:%M:%S"), wait // 60)
             time.sleep(min(wait, 300))
             continue
 
-        run_id = datetime.fromtimestamp(nxt.ts).strftime("%Y%m%d-%H%M") + "-" + uuid.uuid4().hex[:6]
-        log.info("触发执行 run=%s", run_id)
-        try:
-            pipe.run_once(run_id, nxt.ts)
-        except Exception as exc:  # noqa: BLE001
-            log.error("执行异常: %s", exc)
+        _execute(pipe, nxt)
         queue = [p for p in queue if p is not nxt]
         time.sleep(30)
 

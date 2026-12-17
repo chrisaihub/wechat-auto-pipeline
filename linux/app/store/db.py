@@ -126,6 +126,26 @@ class Store:
             ).fetchone()
         return row is not None
 
+    def runs_between(self, start_ts: int, end_ts: int,
+                     status: Optional[str] = None) -> int:
+        """统计区间内（按 planned_at）的运行次数，用于判断当日是否需要补跑。"""
+        sql = "SELECT COUNT(*) n FROM runs WHERE planned_at>=? AND planned_at<?"
+        params: List[Any] = [start_ts, end_ts]
+        if status:
+            sql += " AND status=?"
+            params.append(status)
+        with self._conn() as c:
+            return int(c.execute(sql, params).fetchone()["n"])
+
+    def planned_at_taken(self, planned_at: int) -> bool:
+        """该计划点是否已执行过（含失败的补跑，避免同一时刻重复触发）。"""
+        with self._conn() as c:
+            row = c.execute(
+                "SELECT 1 FROM runs WHERE planned_at=? AND status!='failed' LIMIT 1",
+                (planned_at,),
+            ).fetchone()
+        return row is not None
+
     # ---------- 文章 ----------
     def save_article(self, record: Dict[str, Any]) -> int:
         record = dict(record)
