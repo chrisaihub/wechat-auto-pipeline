@@ -103,6 +103,16 @@ chromium 单次渲染峰值约 200–300MB，执行完就退出。若同时跑�
 
 ## 升级
 
+只改 Python 代码与配置（不动依赖）时，`app/` 目录是挂载进容器的，拉代码后重启即可：
+
+```bash
+cd /home/chris/data/wechat-auto-pipeline
+git pull
+cd linux/deploy && docker compose restart
+```
+
+依赖或系统包（requirements.txt、Dockerfile）有变化时，需要重建镜像：
+
 ```bash
 cd /home/chris/data/wechat-auto-pipeline
 git pull
@@ -110,3 +120,16 @@ cd linux/deploy && make build && make up
 ```
 
 数据在 `/home/chris/data/wechat-auto/`，不在镜像里，重建不丢。
+
+## 调度行为速查
+
+| 行为 | 说明 |
+| --- | --- |
+| 计划点生成 | 进程启动与跨天时，在 `window_start`–`window_end` 内随机取 1–2 个点 |
+| 不排过去 | 当天生成计划时，起点不早于「当前时间 + 2 分钟」，重启不会把点排到已过去的时间 |
+| 间隔约束 | 多个计划点之间强制间隔 `min_gap_minutes`（默认 210 分钟，即 3.5 小时） |
+| 抖动 | 每个点叠加 ±`jitter_min`–`jitter_max` 分钟抖动，并避开整点前后 `avoid_whole_hour` 分钟 |
+| 补跑 | `catch_up: true` 时，窗口内错过且未执行的点会立即补跑一次 |
+| 每日上限 | 当日成功篇数达到 `runs_per_day_max` 后，剩余计划点不再执行，重启也不会超额 |
+
+查看当日计划点：`docker exec wechat-auto python -m app.main --plan`
