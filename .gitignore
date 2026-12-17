@@ -1,0 +1,46 @@
+# ---------- 凭据（最高优先级，绝不入库） ----------
+.env
+.env.*
+!.env.example
+config/config.yaml
+config/config.local.yaml
+*.local.yaml
+secrets.yaml
+secrets/
+
+# ---------- 运行产物 ----------
+data/
+*.db
+*.db-journal
+articles/
+images/
+access_token.json
+.token.json
+cookies.json
+cookies.txt
+
+# ---------- 二维码 / 登录态截图 ----------
+*qrcode*.png
+*qrcode*.jpg
+*safeqrcode*
+qr_*.png
+login_*.png
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+logs/

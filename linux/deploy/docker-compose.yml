@@ -1,0 +1,24 @@
+services:
+  wechat-auto:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: wechat-auto-pipeline:1.0.0
+    container_name: wechat-auto
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      TZ: Asia/Shanghai
+      WECHAT_CONFIG: /app/config/config.yaml
+    volumes:
+      - ../config/config.yaml:/app/config/config.yaml:ro
+      - /home/chris/data/wechat-auto:/data
+    # 单实例运行：access_token 会被后获取的实例踢掉，禁止扩容
+    deploy:
+      replicas: 1
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

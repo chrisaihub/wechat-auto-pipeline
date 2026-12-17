@@ -1,0 +1,162 @@
+# =========================================================
+# 公众号自动写作-草稿流水线 配置示例
+# 复制为 config.yaml 后使用，config.yaml 不入库
+# =========================================================
+
+timezone: Asia/Shanghai
+
+# ---------- 调度 ----------
+schedule:
+  # 每日执行窗口
+  window_start: "08:00"
+  window_end: "23:00"
+  # 每日执行次数（随机取 1 或 2）
+  runs_per_day_min: 1
+  runs_per_day_max: 2
+  # 两次执行最小间隔（分钟）
+  min_gap_minutes: 210
+  # 抖动（分钟）：在随机点上叠加随机偏移
+  jitter_min_minutes: 3
+  jitter_max_minutes: 27
+  # 避开整点前后多少分钟
+  avoid_whole_hour_minutes: 4
+  # 启动 / 停机错过的任务是否补跑
+  catch_up: true
+
+# ---------- 选题 ----------
+feed:
+  timeout_seconds: 20
+  max_age_hours: 48
+  # 单次抓取保留候选条目上限
+  max_candidates: 120
+  sources:
+    - name: 少数派
+      url: https://sspai.com/feed
+      weight: 1.0
+    - name: IT之家
+      url: https://www.ithome.com/rss/
+      weight: 0.8
+    - name: 量子位
+      url: https://www.qbitai.com/feed
+      weight: 1.1
+    - name: 机器之心
+      url: https://www.jiqizhixin.com/rss
+      weight: 1.1
+    - name: 爱范儿
+      url: https://www.ifanr.com/feed
+      weight: 0.9
+    - name: 阮一峰
+      url: https://www.ruanyifeng.com/blog/atom.xml
+      weight: 1.2
+    - name: Solidot
+      url: https://www.solidot.org/index.rss
+      weight: 0.9
+    - name: Hacker News
+      url: https://hnrss.org/frontpage?points=100
+      weight: 0.7
+    - name: OpenAI
+      url: https://openai.com/news/rss.xml
+      weight: 1.0
+    - name: InfoQ中文
+      url: https://www.infoq.cn/feed
+      weight: 0.9
+    - name: 钛媒体
+      url: https://www.tmtpost.com/rss.xml
+      weight: 0.7
+    - name: 雷锋网
+      url: https://www.leiphone.com/feed
+      weight: 0.8
+
+topic:
+  # 候选池大小，从高到低打分后取前 N 做加权随机
+  pool_size: 5
+  # 打分权重
+  weight_source: 1.0
+  weight_freshness: 1.2
+  weight_keyword: 1.5
+  # 命中加分关键词
+  keywords:
+    - AI
+    - LLM
+    - 大模型
+    - 智能体
+    - Agent
+    - 工作流
+    - 效率
+    - 职场
+    - 自动化
+    - 提示词
+    - 职业
+    - 成长
+    - 生产力
+
+# ---------- 写作 ----------
+writer:
+  provider: deepseek          # deepseek | qwen
+  fallback_provider: qwen
+  temperature: 0.85
+  max_tokens: 4000
+  # 文章长度要求（字）
+  target_words_min: 1600
+  target_words_max: 2400
+  account_name: 野径自修
+  account_persona: >
+    面向 AI 时代的普通职场人写作者。不做自有实测，只引用他人可核实的客观事实，
+    叠加个人判断与真实感受。语气克制、具体、不喊口号。
+  fact_policy: >
+    事实必须分级标注：F1 客观硬事实（官方文档/公告/论文/权威媒体原句），
+    F2 可验证测量（有具体数字与来源），F3 主观评价（作者观点），
+    F4 无源传闻（一律不得写入正文）。
+    未拿到原句的内容不得写入，宁可少写。
+
+# ---------- 渲染 ----------
+render:
+  # 文首是否插入引言块
+  intro_block: true
+  # 正文最大宽度
+  max_width: 677
+
+# ---------- 配图 ----------
+image:
+  # html = chromium 无头渲染 HTML 转图；pillow = 纯 Pillow 绘制
+  cover_engine: html
+  cover_width: 900
+  cover_height: 383
+  # 正文解释图数量
+  inline_count: 2
+  inline_width: 900
+  inline_height: 500
+  # 无头浏览器参数
+  chromium_bin: /usr/bin/chromium
+  chromium_timeout: 60
+  # 主题色
+  theme:
+    bg: "#ffffff"
+    fg: "#1a1a1a"
+    accent: "#c0392b"
+    muted: "#8c8c8c"
+    font_family: "Noto Sans CJK SC, Noto Sans SC, Source Han Sans SC, sans-serif"
+
+# ---------- 发布 ----------
+publish:
+  # 只允许 draft，禁止 freepublish
+  mode: draft
+  author: 野径自修
+  # 草稿是否显示封面
+  show_cover_pic: 1
+  need_open_comment: 0
+  only_fans_can_comment: 0
+  api_base: https://api.weixin.qq.com
+  request_timeout: 30
+
+# ---------- 存储 ----------
+storage:
+  db_path: /data/wechat.db
+  article_dir: /data/articles
+  image_dir: /data/images
+
+# ---------- 通知 ----------
+notify:
+  enabled: true
+  # 失败重试次数
+  max_retries: 2
