@@ -53,6 +53,15 @@ def build_daily_plan(config, day: datetime | None = None) -> List[Plan]:
     avoid = int(config.get("schedule.avoid_whole_hour_minutes", 4)) * 60
 
     lo_ts, hi_ts = int(lo.timestamp()), int(hi.timestamp())
+
+    # 当天生成计划时，窗口起点不早于“当前时间 + 缓冲”，避免重启后计划点全落在过去
+    now_ts = int(time.time())
+    if day.date() == datetime.now().date():
+        lo_ts = max(lo_ts, now_ts + 120)
+    if lo_ts >= hi_ts:
+        log.info("今日窗口剩余时间不足，计划为空（等下一个窗口）")
+        return []
+
     span = hi_ts - lo_ts
 
     points: List[int] = []

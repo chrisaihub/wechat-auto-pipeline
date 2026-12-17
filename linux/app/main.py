@@ -122,9 +122,17 @@ def cmd_serve(config) -> int:
                 log.info("计划点 %s", datetime.fromtimestamp(p.ts).strftime("%H:%M:%S"))
 
         now_ts = int(time.time())
+        start_ts, end_ts = _window_ts(config, day)
+
+        # 今日额度已满（例如进程重启后重排计划），不再补发，避免超过每日上限
+        max_per_day = int(config.get("schedule.runs_per_day_max", 2))
+        if queue and pipe.store.runs_between(start_ts, end_ts, status="ok") >= max_per_day:
+            log.info("今日已成功 %d 篇，达到每日上限 %d，剩余计划点不再执行",
+                     max_per_day, max_per_day)
+            queue = []
+
         pending = sorted([p for p in queue if p.ts > now_ts], key=lambda p: p.ts)
         overdue = [p for p in queue if p.ts <= now_ts]
-        start_ts, end_ts = _window_ts(config, day)
 
         # 补跑：窗口内、错过计划点、且今日成功次数未达标
         if not pending and overdue and catch_up and now_ts < end_ts:
